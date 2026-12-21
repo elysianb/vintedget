@@ -41,15 +41,20 @@ if not required_names.issubset(found_names):
     print("Connectez-vous à Vinted dans Firefox, puis réessayez...")
     sys.exit(1)
 
-for name in ("access_token_web", "refresh_token_web"):
-    matches = [
+cookieNames = ["access_token_web", "refresh_token_web"]
+matches = [
         cookie for cookie in cookies
-        if cookie.name == name
+        if cookie.name in cookieNames
     ]
+
+print("[")
+counter = 1
+for cookie in matches:
+    try:
+        expiration = datetime.fromtimestamp(cookie.expires, timezone.utc).isoformat()
+    except (OSError, OverflowError, TypeError, ValueError):
+        expiration = "session cookie or unknown expiration"
     
-    for cookie in matches:
-        try:
-            expiration = datetime.fromtimestamp(cookie.expires, timezone.utc).isoformat()
-        except (OSError, OverflowError, TypeError, ValueError):
-            expiration = "session cookie or unknown expiration"
-        print(f"  {cookie.domain}; {cookie.name} : {Fore.LIGHTMAGENTA_EX}{cookie.value}{Style.RESET_ALL} expiration (UTC): {expiration}")
+    print(f'{{  "domain":"{cookie.domain}", "name":"{cookie.name}","value" : "{Fore.LIGHTMAGENTA_EX}{cookie.value}{Style.RESET_ALL}", "expirationUtc" : "{expiration}"}}{',' if len(matches)>counter else ''}')
+    counter+=1
+print("]")

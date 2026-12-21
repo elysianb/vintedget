@@ -1,286 +1,290 @@
-﻿# Installation
+# VintedGet - Python tools
 
-- Install Dotnet [Framework 4.8](https://dotnet.microsoft.com/en-us/download/dotnet-framework/thank-you/net48-web-installer)
+VintedGet is a set of Python scripts for downloading full-size photos from Vinted. The tools cover individual item pages, batch downloads, favorites exports, and photos shared in Vinted conversations.
 
-- Extract binaries from [last release](https://github.com/elysianb/vintedget/releases) into a local directory. 
+## Components
 
-- Use it : `vget --help` 
+Keep these scripts in the same directory:
 
-# Internals
+| File | Purpose |
+|---|---|
+| `vget.py` | Downloads photos from one public Vinted item page or from a batch file. Uses a persistent Firefox profile through Playwright. |
+| `vget-secure.py` | Authenticated operations: login, account check, favorites export, and conversation photo downloads. Uses `curl_cffi` for HTTP requests. |
+| `get-vinted-tokens-firefox.py` | Reads the Vinted `access_token_web` and `refresh_token_web` cookies from Firefox (or Chrome). |
+| `vget-login.py` | Runs the Firefox cookie extractor and passes both tokens to `vget-secure.py --login`. |
 
-[How Vinted API is used](doc/How-to-Vinted-API.md)
+`vget.py` and `vget-secure.py` are separate programs and have different command-line options. Use the correct script for each operation.
 
-# Quick Start
+## Requirements
 
-Open `Windows Command Prompt` or `Powershell`
+- Python 3.10 or later is recommended.
+- Windows is supported by the current scripts.
+- Firefox must be installed for the default browser workflows.
+- You must already be signed in to Vinted in Firefox before using the automatic login helper.
 
-To download photos from a vinted item, type `vget [item-url]`. Example :
+Install the dependencies:
 
-```
-vget https://www.vinted.fr/items/6971438023-manette-sega-megadrive-2
-```
-
-To download from a text file that contains a list of vinted items links
-
-```
-vget --batch myLinks.txt
-```
-
-## Authentication
-
-**⚠️ For download photos from favorites or conversations, you need to be authenticated**
-
-Get Access Token and Refresh Token, by going to Vinted website, open dev tools, and copy value of access_token_web and refresh_token_web.
-
-Then authenticate
-```
-vget --login -AT <past access_token_web value> -RT <past refresh_token_web value>
+```powershell
+python -m pip install --upgrade pip
+python -m pip install playwright pillow
+python -m pip install curl_cffi browser-cookie3 colorama
+python -m playwright install firefox
 ```
 
-## Download photos from your favorites :
+If you only use one part of the toolset, you can install only its dependencies:
 
-Create a .txt file containing link list of your favorites (and use `vget -b links.txt` to download photos later)
+| Script | Python packages |
+|---|---|
+| `vget.py` | `playwright`, `Pillow` |
+| `get-vinted-tokens-firefox.py` | `browser-cookie3`, `colorama` |
+| `vget-secure.py` | `curl_cffi` |
+| `vget-login.py` | Uses the dependencies of `get-vinted-tokens-firefox.py` and `vget-secure.py` |
 
-```
-vget --favorites --list
-```
+## Firefox profile configuration
 
-Create a .txt file containing link list of your favorites, and stop downloading when a specific item is reached
+Both browser-based scripts use Firefox, but for different purposes:
 
-```
-vget --favorites --list -il https://www.vinted.fr/items/1234567890-sample
-```
+- `get-vinted-tokens-firefox.py` reads cookies from the Firefox installation/profile detected by `browser-cookie3`.
+- `vget.py` launches a persistent Firefox profile. Edit the `FIREFOX_PROFILE` constant near the top of `vget.py` so that it points to the Firefox profile you want to use.
 
-Download photos of favorites
+Close Firefox before running the scripts if the browser-cookie reader or Playwright cannot access the profile database. Do not use the same Firefox profile simultaneously in another Firefox process and in a script that launches it persistently.
 
-```
-vget --favorites --download
-```
+## Quick start
 
-Download photos of favorites, and stop downloading when a specific item is reached
+Open PowerShell or Windows Command Prompt in the directory containing the scripts.
 
-```
-vget --favorites --download -il https://www.vinted.fr/items/1234567890-sample
-```
-## Download photos from your conversations :
+### 1. Download photos from one item
 
-Download photos from a conversation (thread_id is found from the url like : https://www.vinted.fr/inbox/123456789012)
-
-```
-vget --thread <thread_id >
+```powershell
+python .\vget.py "https://www.vinted.fr/items/1234567890-example-item"
 ```
 
-# Full Documentation
+The script opens the item page in its configured Firefox profile, extracts the available full-size photo URLs, downloads the images, and converts them to JPG.
 
-NAME
+By default, output is written to the `downloads` directory.
 
-        vget - get full size photos from Vinted web sites
+### 2. Download photos from a batch file
 
-SYNOPSIS
+```powershell
+python .\vget.py --batch .\myLinks.txt
+```
 
-        vget [options / URL]
+Optionally choose another output directory:
 
-DESCRIPTION
+```powershell
+python .\vget.py --batch .\myLinks.txt --output .\my-downloads
+```
 
-        vget is a tool for getting full size photos of items published to 
-        Vinted websites. And store them locally with metadata like size, 
-        brand, itemId.
+Batch file format:
 
-        It also provide features for extracting photos of a part of your 
-        favorite list of items from Vinted. And also photos extraction from 
-        your conversation thread.
+```text
+# Lines beginning with # are comments.
+:Clothing/Shirts
+https://www.vinted.fr/items/1234567890-example-shirt
+https://www.vinted.fr/items/1234567891-another-shirt
 
-        It also provide features to automate large batch photos extraction and
-        storage in an organized and configurable folder structure
+:Games/Console
+https://www.vinted.fr/items/1234567892-example-game
+```
 
-URL
+A line beginning with `:` defines the destination subdirectory for subsequent item URLs. Every URL must appear after a category declaration. Empty lines and comment lines are ignored.
 
-        The URL of the item you want to download full size photos. The photos 
-        are stored with a name like this:
+### 3. Authenticate for favorites and conversations
 
-          <itemId>-<brand>-T<size>-<photoId>-<photo counter>-<filename>
+The authenticated commands in `vget-secure.py` require the Vinted cookies `access_token_web` and `refresh_token_web`.
 
-        If available, the profile photo of the seller is also downloaded.
+**Recommended: automatic Firefox login**
 
-        Example:
-          vget https://www.vinted.fr/items/1234567890-category-example-of-item
+1. Sign in to Vinted in Firefox.
+2. Close Firefox if the cookie database is locked.
+3. Run:
 
-OPTIONS
+```powershell
+python .\vget-login.py
+```
 
-        Options start with one or two dashes. Many of the options require an 
-        additional value next to them.
+The helper runs:
 
-        Options requires a space between it and its value.
+```powershell
+python .\get-vinted-tokens-firefox.py --from-firefox
+```
 
-        --login
-                Open a persistent session. Session state is stored in vget 
-                local storage.
+It extracts the two required cookies and passes them directly to:
 
-                Additional needed arguments are the following :
-                -AT, --access-token
-                    JWT token for read operations related to user. For example,
-                    token corresponds to the cookie nammed access_token_web from 
-                    host .www.vinted.fr
+```powershell
+python .\vget-secure.py --login -AT <access_token_web> -RT <refresh_token_web>
+```
 
-                -RT, --refresh-token
-                    JWT token for read operations related to user. For example,
-                    token corresponds to the cookie nammed refresh_token_web from 
-                    host .www.vinted.fr
+The tokens are not meant to be copied manually. Treat them as credentials: do not share them or publish them in logs, screenshots, or source control.
 
-                for practical usage, store token in a shell variable and
-                pass this variable as parameter
+**Manual login (alternative)**
 
-                Example:
-                  vget --login -AT $accessToken -RT $refreshToken
+You can also extract the two cookie values yourself and run:
 
-        --whoami
-                If logged, display the login stored in vget local storage
+```powershell
+python .\vget-secure.py --login -AT "<access_token_web>" -RT "<refresh_token_web>"
+```
 
-        --logout
-                Remove a persistent session information from vget local storage
+Check the saved session:
 
-        -u, --url
-                See also URL
+```powershell
+python .\vget-secure.py --whoami
+```
 
-                Example:
-                  vget --url https://www.vinted.fr/items/1234567890-category-example-of-item
+The session is stored locally in `.vget` in the current directory if that directory exists; otherwise it is stored in the user's home directory under `.vget`. The folder contains the user ID and cookie values. Keep it private.
 
-        -nb, --new-batch
-                Create a sample batch file. A batch file is a text file that
-                lists Vinted items urls, grouped by categories. Categories will be
-                used to download photos in a specific folder.
+### 4. Export favorites
 
-                The sample batch file generated contains examples of categories 
-                and Vinted items urls.
+Export favorites as a text batch file:
 
-                In the following file example, a folder structure will be 
-                created if not existe, and photos will be download into it. 
-                For xbox games, to folder ./console/xbox, and for ps5 game, 
-                to folder ./console/ps5
+```powershell
+python .\vget-secure.py --favorites --list
+```
 
-                # --- Example file ---
-                # example of a comment line
+This creates `favourites-<userId>.txt` in the current directory. The file groups item URLs by brand and can be passed to `vget.py`:
 
-                # example of items in current folder
-                https://www.vinted.fr/items/5216666706-jeux-mario-lapins-cretins-switch
-                https://www.vinted.fr/items/5218415510-super-mario-3d-all-stars
+```powershell
+python .\vget.py --batch .\favourites-<userId>.txt
+```
 
-                # example of a sub-folder with 2 items
-                :console/xbox
-                https://www.vinted.fr/divertissement/xbox-one-2381/1234567890-jeux1
-                https://www.vinted.fr/divertissement/xbox-one-2381/1234567891-jeux2
+Export favorites as CSV:
 
-                # example of a sub-folder with 2 items
-                :console/ps5
-                https://www.vinted.fr/divertissement/playstation-5-2390/1234567892-jeux1
-                https://www.vinted.fr/divertissement/playstation-5-2390/1234567893-jeux2
-                # --- End of example file ---
+```powershell
+python .\vget-secure.py --favorites --list csv
+```
 
-                Examples:
-                  vget --new-batch category.txt
-                  vget --new-batch
-                  vget -nb category.txt
-                  vget -nb
+This creates `favourites-<userId>.csv`, with semicolon-separated columns:
 
-                When no filename is specified, default name is vget.batch.txt
+```text
+itemId;brand;size;title;url
+```
 
-                if vget local storage contains a file named BatchTemplate.txt,
-                this file is copyed to working directory.
+Stop the export after a particular favorite URL:
 
-        -b, --batch         
-                Run the download of all full size photos of all Vinted items
-                listed in the batch file. Photos are stored to the folders 
-                specified in batch file.
+```powershell
+python .\vget-secure.py --favorites --list -il "https://www.vinted.fr/items/1234567890-example-item"
+```
 
-                Examples:
-                  vget --batch
-                  vget --batch category.txt
-                  vget -b
-                  vget -b category.txt
+The `-il` option is an item URL stop marker; it does not download photos.
 
-                When no filename is specified, default name is vget.batch.txt
+### 5. Download photos from a conversation
 
-                Additional parameters
+Find the conversation ID in the Vinted inbox URL. For example, in:
 
-                -so, --statistics-only
-                  Only display batch file statistics, without downloading 
-                  photos.
+```text
+https://www.vinted.fr/inbox/123456789012
+```
 
-                  Examples:
-                    vget --batch category.txt --statistics-only
-                    vget -b category.txt -so
+the conversation ID is `123456789012`.
 
-        -cls, --clean
-                Remove log files recursively from working directory. Theses 
-                files are the following:
-                  *.vget-summary.log
-                  *.vget-response.json
-                  *.vget-response.html
+Run:
 
-        -t, --thread
-                Download photos from a user thread (inmail messages between 
-                Vinted users). Photos are saved in a folder named with the 
-                thread id, and a .vget-response.html file and also a 
-                .vget-response.json file are created in the folder. 
+```powershell
+python .\vget-secure.py --thread 123456789012
+```
 
-                You need to have previously executed vget --login command
+The script retrieves the conversation data and downloads photos found in the conversation's associated item data and message entities. It saves the raw conversation response as:
 
-                Examples:
-                  vget --thread 123456
-                  vget --t 123456
+```text
+<itemId>-<threadId>.vget-response.json
+```
 
-                Examples:
-                  vget --thread 123456
-                  vget --t 123456
+Downloaded photos are saved in the current directory. Their filename format is:
 
-        -f, --favorites
-                Execute operation on favorites list of authenticated user. 
-                Favorites are saved in a csv file with the user id
+```text
+yyyyMMdd-HHmmss-itemId-message-threadId-imageNumber.ext
+```
 
-                You need to have previously executed vget --login command
+The timestamp is generated when the script processes the photo; the image number is zero-padded. The original image extension is retained when available, otherwise `.jpg` is used.
 
-                Available operations:
-                -l, --list
-                  List favorites. Value can be list-csv for csv file,
-                  otherwise a txt batch file will be generated.
-                  
-                  Examples:
-                    vget --favorites --list
-                    vget --favorites --list list-csv
+## Command reference
 
-                -dl, --download
-                  Download full size photos from items in user's favorites
+### `vget.py`
 
-                  Examples:
-                    vget --favorites --download
-                    vget --favorites -dl
-                    vget -f -dl
+```text
+python vget.py [item-url] [--output DIRECTORY]
+python vget.py --batch FILE [--output DIRECTORY]
+```
 
-                  Examples:
-                    vget --favorites -l -il https://www.vinted.fr/items/1234567890-sample
-                    vget --favorites -dl -il https://www.vinted.fr/items/1234567890-sample
+| Option | Description |
+|---|---|
+| `item-url` | Public Vinted item URL. Supply either this or `--batch`. |
+| `-b`, `--batch FILE` | Read item URLs from a categorized batch file. |
+| `-o`, `--output DIRECTORY` | Output directory. Default: `downloads`. |
+| `-h`, `--help` | Display help. |
 
-        -h, --help
-                Display this manual page
+### `vget-secure.py`
 
-        -v, --version
-                Display the current version number
+```text
+python vget-secure.py --login -AT ACCESS_TOKEN -RT REFRESH_TOKEN
+python vget-secure.py --whoami
+python vget-secure.py --favorites [--list [txt|csv]] [-il ITEM_URL]
+python vget-secure.py --thread THREAD_ID
+```
 
-ADDITIONAL OPTIONS
+| Option | Description |
+|---|---|
+| `--login` | Save and verify a session. Requires both `-AT` and `-RT`. |
+| `-AT`, `--access-token` | Value of the `access_token_web` cookie. |
+| `-RT`, `--refresh-token` | Value of the `refresh_token_web` cookie. |
+| `--whoami` | Display the username for the saved session. |
+| `-f`, `--favorites` | Retrieve the authenticated user's favorites. |
+| `-l`, `--list [txt\|csv]` | Export favorites. Defaults to `txt`. |
+| `-il`, `--itemlimit ITEM_URL` | Stop the favorites export when this item URL is reached. |
+| `-t`, `--thread THREAD_ID` | Download photos from a conversation. |
+| `-h`, `--help` | Display help. |
 
-        -d, --delay       
-                Delay between two downloads from Vinted web site, in 
-                milliseconds. Default value is 500ms.
+The authenticated script currently supports favorites export, not direct favorite-photo downloading. Use the generated text file as input to `vget.py --batch` to download those item photos.
 
-        -r, --max-retry
-                Maximum retry when network issue occurs. default value is 10
+## Output and metadata
 
-        -o, --output      
-                Output folder where to save downloaded images. Default value 
-                is current directory (.)
+### Item downloads (`vget.py`)
 
-LOCAL STORAGE
+- Images are converted to JPG (quality 95).
+- Item brand and size are read from the item page when available.
+- The size component is prefixed with `T` when non-empty.
+- An HTML response snapshot and a JSON metadata file are saved alongside the photos.
+- In batch mode, files are written directly into the category directory from the batch file. In single-item mode, files are grouped under a brand directory (or `Sans_marque` if no brand is found).
+- A `vget-summary.txt` report is appended in the output directory.
 
-        vget store settings and state in a local folder .vget ; .vget folder 
-        can be located in user home directory, or, in current folder. If a 
-        .vget folder exists in current folder, all settings are taken from it.
+### Favorites and conversation downloads (`vget-secure.py`)
+
+- Favorites API response pages are saved as `*-favorites-<page>.vget-response.json`.
+- Favorites exports are written as `favourites-<userId>.txt` or `.csv`.
+- Conversation API responses are saved as `<itemId>-<threadId>.vget-response.json`.
+- Conversation photos are downloaded using the best available photo URL in the response.
+
+## Troubleshooting
+
+**`browser-cookie3` cannot find the cookies**
+
+- Make sure you are signed in to Vinted in Firefox.
+- Try closing Firefox before running `vget-login.py`.
+- Check that the Firefox profile containing the Vinted session is accessible to your Windows account.
+
+**`vget.py` cannot find the Firefox profile**
+
+- Update `FIREFOX_PROFILE` in `vget.py` to the correct profile directory.
+- Ensure the profile is not already in use by another Firefox process.
+
+**`vget-secure.py` reports that no session is saved**
+
+Run the login helper again:
+
+```powershell
+python .\vget-login.py
+```
+
+**`curl_cffi` is missing**
+
+```powershell
+python -m pip install -U curl_cffi
+```
+
+**Vinted returns HTTP 401 or 403**
+
+The session may be expired or the account may not have access to the requested resource. Sign in to Vinted again in Firefox and rerun `vget-login.py`. Repeated requests with the same invalid credentials are unlikely to resolve an authorization failure.
+
+## API notes
+
+See [How-to-Vinted-API.md](doc/How-to-Vinted-API.md) for the endpoints and request behavior used by `vget-secure.py`.
