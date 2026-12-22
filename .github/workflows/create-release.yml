@@ -1,11 +1,20 @@
 
-name: Create release
-run-name: Create release ${{ github.ref_name }}
+name: Create Release
+
+run-name: Create release ${{ inputs.releaseVersion }} from branch ${{ inputs.branchName }}
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      releaseVersion:
+        description: 'Release version (e.g. v1.2.3.4)'
+        required: true
+        type: string
+
+      branchName:
+        description: 'Source branch (e.g. develop)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -19,35 +28,56 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.branchName }}
           fetch-depth: 0
 
-      - name: Check tag and branch
+      - name: Check release version
         id: check
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.releaseVersion }}
+          BRANCH_NAME: ${{ inputs.branchName }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-
-          if [[ ! "$TAG" =~ ^v[0-9]+ ]]; then
-            echo "Tag $TAG does not match vXXXX pattern."
+          if [[ ! "$RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\..+$ ]]; then
+            echo "Invalid tag format: $RELEASE_VERSION (expected vXX.XX.XX.*)"
             exit 1
           fi
 
-          if ! git merge-base --is-ancestor HEAD origin/develop; then
-            echo "Tag is not associated with develop."
+          if [[ ! "$BRANCH_NAME" =~ ^[a-zA-Z0-9._/-]+$ ]]; then
+            echo "Invalid branch name: $BRANCH_NAME"
             exit 1
           fi
 
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Check if release tag already exists
+        env:
+          RELEASE_VERSION: ${{ steps.check.outputs.tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_VERSION"; then
+            echo "Tag $RELEASE_VERSION already exists."
+            exit 1
+          fi
 
       - name: Create ZIP archive
         run: |
           cd src
           zip -r "../${{ steps.check.outputs.tag }}.zip" .
 
+      - name: Create Git tag
+        env:
+          RELEASE_VERSION: ${{ steps.check.outputs.tag }}
+          BRANCH_NAME: ${{ steps.check.outputs.branch }}
+        run: |
+          git tag "$RELEASE_VERSION"
+          git push origin "$RELEASE_VERSION"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.check.outputs.tag }}
           name: ${{ steps.check.outputs.tag }}
+          target_commitish: ${{ steps.check.outputs.branch }}
           files: ${{ steps.check.outputs.tag }}.zip
           generate_release_notes: true
