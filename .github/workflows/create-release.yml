@@ -79,5 +79,5 @@ jobs:
           tag_name: ${{ steps.check.outputs.tag }}
           name: ${{ steps.check.outputs.tag }}
           target_commitish: ${{ steps.check.outputs.branch }}
-          files: ${{ steps.check.outputs.tag }}.zip
+          files: vget-${{ steps.check.outputs.tag }}.zip
           generate_release_notes: true
