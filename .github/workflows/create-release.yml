@@ -65,6 +65,13 @@ jobs:
           cd src
           zip -r "../vget-${{ steps.check.outputs.tag }}.zip" .
 
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vget-${{ steps.check.outputs.tag }}
+          path: vget-${{ steps.check.outputs.tag }}.zip
+          if-no-files-found: error
+          
       - name: Create Git tag
         env:
           RELEASE_VERSION: ${{ steps.check.outputs.tag }}
