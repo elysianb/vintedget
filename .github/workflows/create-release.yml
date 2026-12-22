@@ -63,7 +63,7 @@ jobs:
       - name: Create ZIP archive
         run: |
           cd src
-          zip -r "../${{ steps.check.outputs.tag }}.zip" .
+          zip -r "../vget-${{ steps.check.outputs.tag }}.zip" .
 
       - name: Create Git tag
         env:
